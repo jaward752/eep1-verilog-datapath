@@ -1,36 +1,31 @@
 `timescale 1ns/1ps
 
-//TB_ALU : tests the ALU with 100,000 random inputs
-//compares every answer against a reference model written with normal maths
+// ALU testbench: 100,000 random tests, each checked against a reference model.
 
 module tb_alu;
 
-    //inputs to the ALU
     reg  [15:0] ina, inb;
     reg  [2:0]  aluopc;
     reg  [1:0]  shiftopc;
     reg  [3:0]  scnt;
     reg         flagcin;
 
-    //outputs from the ALU
     wire [15:0] out;
     wire        cout, vout;
 
-    //the ALU being tested
     alu DUT (.ina(ina), .inb(inb), .aluopc(aluopc), .shiftopc(shiftopc), .scnt(scnt),
              .flagcin(flagcin), .out(out), .cout(cout), .vout(vout));
 
-    //expected answers from the reference model
     reg [15:0] exp_out;
     reg        exp_c, exp_v;
-    reg        check_out, check_c, check_v; //which outputs to check
+    reg        check_out, check_c, check_v;
 
     integer i, tests, errors, skipped, seed;
-    integer count [0:7]; //tests per opcode
+    integer count [0:7];   // tests per opcode
     integer ux, uy, sx, sy, cf, full;
     reg [31:0] t32;
 
-    //random value, often an edge case (0, 1, 7FFF, 8000, FFFF)
+    // Random value, often an edge case like 0, 1, 7FFF, 8000 or FFFF
     task pick(output [15:0] x);
         begin
             case ($random(seed) & 7)
@@ -44,11 +39,11 @@ module tb_alu;
         end
     endtask
 
-    //reference model: what EEP1 should do, using normal maths
+    // Reference model: works out the right answer using ordinary maths
     task reference;
         begin
-            ux = ina; uy = inb;                    //unsigned 0..65535
-            sx = $signed(ina); sy = $signed(inb);  //signed -32768..32767
+            ux = ina; uy = inb;
+            sx = $signed(ina); sy = $signed(inb);
             cf = flagcin;
             check_out = 1; check_c = 1; check_v = 1;
             exp_c = flagcin; exp_v = 0;
@@ -73,7 +68,7 @@ module tb_alu;
                 end
                 3'd5: begin exp_out = ina & inb; check_c = 0; check_v = 0; end //AND
                 3'd7: begin //SHIFTS
-                    check_v = 0; //V undefined after shift
+                    check_v = 0;   // V isn't defined after a shift
                     case (shiftopc)
                         2'd0: begin t32 = {16'd0, inb} << scnt; exp_out = t32[15:0];
                                     exp_c = (scnt == 0) ? flagcin : t32[16]; end //LSL
@@ -81,7 +76,7 @@ module tb_alu;
                                     exp_c = (scnt == 0) ? flagcin : t32[15]; end //LSR
                         2'd2: begin t32 = $signed({inb, 16'd0}) >>> scnt; exp_out = t32[31:16];
                                     exp_c = (scnt == 0) ? flagcin : t32[15]; end //ASR
-                        2'd3: begin //XSR: only check shifts of 0 or 1
+                        2'd3: begin //XSR: only shifts of 0 or 1 are checked
                             if (scnt <= 1) begin
                                 t32 = {inb, 16'd0} >> scnt; exp_out = t32[31:16];
                                 if (scnt == 1) exp_out[15] = flagcin;
@@ -101,12 +96,12 @@ module tb_alu;
         for (i = 0; i < 8; i = i + 1) count[i] = 0;
 
         for (i = 0; i < 100000; i = i + 1) begin
-            pick(ina); pick(inb); //1. random inputs
+            pick(ina); pick(inb);   // 1. random inputs
             aluopc = $random(seed); shiftopc = $random(seed);
             scnt = $random(seed); flagcin = $random(seed);
-            #1; //2. let the ALU settle
-            reference; //3. work out the right answer
-            tests = tests + 1; //4. compare
+            #1;                     // 2. let the ALU settle
+            reference;              // 3. work out the right answer
+            tests = tests + 1;      // 4. compare
             count[aluopc] = count[aluopc] + 1;
             if ((check_out && (out !== exp_out)) ||
                 (check_c && (cout !== exp_c)) ||
@@ -131,4 +126,4 @@ module tb_alu;
         $finish;
     end
 
-endmodule
+endmodule

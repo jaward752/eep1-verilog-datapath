@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 
-//TB_REGFILE : checks write, read, write enable and reset
+// Register file testbench: checks reset, writing, reading and write enable.
 
 module tb_regfile;
 
@@ -15,19 +15,19 @@ module tb_regfile;
     regfile DUT (.clk(clk), .rst(rst), .wen1(wen1), .ad1(ad1), .din1(din1),
                  .ad2(ad2), .dout2(dout2), .ad3(ad3), .dout3(dout3));
 
-    always #5 clk = ~clk; //clock: 10 ns period
+    always #5 clk = ~clk;   // one clock cycle every 10 ns
 
-    //write value to register n on the next rising edge
+    // Write a value to register n
     task write(input [2:0] n, input [15:0] value);
         begin
-            @(negedge clk); //change inputs away from the rising edge
+            @(negedge clk);   // change inputs on the falling edge
             wen1 = 1; ad1 = n; din1 = value;
-            @(negedge clk); //rising edge happens in between
+            @(negedge clk);   // the write happens on the rising edge in between
             wen1 = 0;
         end
     endtask
 
-    //read register n on port 2 and check the value
+    // Read register n and check its value
     task check(input [2:0] n, input [15:0] expected);
         begin
             ad2 = n; #1;
@@ -39,7 +39,7 @@ module tb_regfile;
     initial begin
         $dumpfile("regfile.vcd"); $dumpvars(0, tb_regfile);
 
-        @(negedge clk); @(negedge clk); rst = 0; //reset for one rising edge
+        @(negedge clk); @(negedge clk); rst = 0;
 
         $display("-- after reset, all registers 0");
         check(0, 16'h0000); check(7, 16'h0000);
@@ -49,12 +49,12 @@ module tb_regfile;
         write(7, 16'hBEEF);
         check(3, 16'h1234);
         check(7, 16'hBEEF);
-        check(0, 16'h0000); //R0 untouched
+        check(0, 16'h0000);   // R0 untouched
 
         $display("-- wen1 = 0 must NOT write");
         @(negedge clk); wen1 = 0; ad1 = 3; din1 = 16'hFFFF;
         @(negedge clk);
-        check(3, 16'h1234); //still the old value
+        check(3, 16'h1234);   // still the old value
 
         $display("-- both read ports at once");
         ad2 = 3; ad3 = 7; #1;
@@ -66,4 +66,4 @@ module tb_regfile;
         $finish;
     end
 
-endmodule
+endmodule
