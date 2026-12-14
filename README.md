@@ -347,16 +347,17 @@ When `EN = 0` the stage passes its input and carry straight through (`MUX1`, `MU
 
 SHIFT2, SHIFT4 and SHIFT8 are the same circuit with wider fields: the bit from `MUX4` is copied N times (`S1`), and N zeros fill the right-hand end for LSL (`C1`). That's why one Verilog module with `parameter N` covers all four.
 
-<details>
-<summary>SHIFT2, SHIFT4 and SHIFT8 schematics</summary>
+**SHIFT2**
 
 ![SHIFT2 stage schematic](images/shift2_issie.png)
 
+**SHIFT4**
+
 ![SHIFT4 stage schematic](images/shift4_issie.png)
 
-![SHIFT8 stage schematic](images/shift8_issie.png)
+**SHIFT8**
 
-</details>
+![SHIFT8 stage schematic](images/shift8_issie.png)
 
 XSR is meant to be used as a 1-bit shift: `XSR` then moves the bit that fell out of one register into the top of the next, for numbers wider than 16 bits.
 
