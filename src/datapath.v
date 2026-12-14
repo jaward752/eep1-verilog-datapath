@@ -1,59 +1,79 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Datapath: connects the decoder, register file, ALU and flags.
+// DATAPATH: the top level. Connects the decoder, register file and ALU, works
+// out memory addresses for LDR and STR, and picks what gets written back.
 // One instruction runs every clock cycle.
+//
+// The program counter, the code and data memories and the flag registers are
+// outside the datapath, as in the schematic.
 
 module datapath (
-    input  wire clk,
-    input  wire rst,
-    input  wire [15:0] ins
+    input  wire        clk,
+    input  wire        rst,
+    input  wire [15:0] ins,        // the instruction
+    input  wire        dpen,       // datapath enable: 0 stops register writes
+    input  wire        flagcin,    // the carry flag, for ADC, SBC and XSR
+    input  wire [15:0] pcin,       // return address, written to R7 by JSR
+    input  wire [15:0] memdout,    // data read from memory, for LDR
+    output wire        flagn,      // the new flag values
+    output wire        flagz,
+    output wire        flagc,
+    output wire        flagv,
+    output wire [15:0] raout,      // Ra, for the control path (e.g. RET)
+    output wire [15:0] immext,     // the immediate after EXT, for jumps
+    output wire        memwen,     // 1: write data memory (STR)
+    output wire [15:0] memdin,     // data to write (Ra)
+    output wire [15:0] memaddr     // memory address for LDR and STR
 );
 
-    wire [2:0] aluopc, a, b, c;
-    wire [1:0] shiftopc;
-    wire [3:0] scnt;
-    wire [15:0] imm;
-    wire op2sel, ad1sel, wen1, wen_nz, wen_cv;
+    wire [2:0]  a, b, c, aluopc;
+    wire [3:0]  scnt;
+    wire [1:0]  shiftopc;
+    wire [15:0] imms8, imms5;
+    wire        op2sel, ad1selc, wen1, pcwrite, ext, memldr, memstr;
 
-    wire [15:0] reg_a, reg_b;
+    dpdecode DECODE (.ins(ins), .a(a), .b(b), .c(c), .aluopc(aluopc), .scnt(scnt),
+                     .shiftopc(shiftopc), .imms8(imms8), .imms5(imms5),
+                     .op2sel(op2sel), .ad1selc(ad1selc), .wen1(wen1), .pcwrite(pcwrite),
+                     .ext(ext), .memldr(memldr), .memstr(memstr));
+
+    // EXTEND: the immediate, with the top 8 bits from an EXT just before
+    extend EXTEND (.clk(clk), .rst(rst), .imm(imms8), .ext(ext), .immext(immext));
+
+    // MUX1: write to Rc or Ra
+    wire [2:0] ad1 = ad1selc ? c : a;
+
+    // G1: only write a register when the datapath is enabled
+    wire regwen = dpen & wen1;
+
+    wire [15:0] ra, rb, din1;
+
+    regfile REGFILE (.clk(clk), .rst(rst), .wen1(regwen), .ad1(ad1), .din1(din1),
+                     .ad2(a), .dout2(ra),
+                     .ad3(b), .dout3(rb));
+
     wire [15:0] alu_out;
-    wire alu_c, alu_v;
 
-    reg flagn, flagz, flagc, flagv;
+    alu ALU (.ra(ra), .rb(rb), .imm(immext), .op2sel(op2sel), .aluopc(aluopc),
+             .shiftopc(shiftopc), .scnt(scnt), .flagcin(flagcin),
+             .out(alu_out), .flagc(flagc), .flagv(flagv));
 
-    dpdecode DPDECODE (.ins(ins), .aluopc(aluopc), .a(a), .b(b), .c(c),
-                       .shiftopc(shiftopc), .scnt(scnt), .imm(imm),
-                       .op2sel(op2sel), .ad1sel(ad1sel), .wen1(wen1),
-                       .wen_nz(wen_nz), .wen_cv(wen_cv));
+    // MUX2: the result is the ALU output, or the memory data for LDR
+    wire [15:0] result = memldr ? memdout : alu_out;
 
-    // Write the result to Rc or Ra
-    wire [2:0] ad1 = ad1sel ? c : a;
+    // NZGEN: N and Z come from the result
+    nzgen NZGEN (.data(result), .flagn(flagn), .flagz(flagz));
 
-    regfile REGFILE (.clk(clk), .rst(rst), .wen1(wen1), .ad1(ad1), .din1(alu_out),
-                     .ad2(a), .dout2(reg_a),
-                     .ad3(b), .dout3(reg_b));
+    // MUX3: JSR writes the return address instead
+    assign din1 = pcwrite ? pcin : result;
 
-    // Second ALU input: the immediate or Rb
-    wire [15:0] op2 = op2sel ? imm : reg_b;
+    // ADD1, MUX4: the memory address is Rb + offset, or the immediate on its own
+    wire [15:0] offset_addr = rb + imms5;
+    assign memaddr = op2sel ? immext : offset_addr;
 
-    alu ALU (.ina(reg_a), .inb(op2), .aluopc(aluopc), .shiftopc(shiftopc), .scnt(scnt),
-             .flagcin(flagc), .out(alu_out), .cout(alu_c), .vout(alu_v));
-
-    // The flags update on the clock edge
-    always @(posedge clk) begin
-        if (rst) begin
-            flagn <= 1'b0; flagz <= 1'b0; flagc <= 1'b0; flagv <= 1'b0;
-        end else begin
-            if (wen_nz) begin
-                flagn <= alu_out[15];          // negative
-                flagz <= (alu_out == 16'd0);   // zero
-            end
-            if (wen_cv) begin
-                flagc <= alu_c;   // carry
-                flagv <= alu_v;   // overflow
-            end
-        end
-    end
+    assign memwen = memstr;
+    assign memdin = ra;
+    assign raout  = ra;
 
 endmodule

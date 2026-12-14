@@ -4,49 +4,56 @@
 // ALU: the adder, the AND gates and the shifter each work out an answer,
 // then a multiplexer picks the one the instruction asked for.
 // aluopc: 0 MOV, 1 ADD, 2 SUB, 3 ADC, 4 SBC, 5 AND, 6 CMP, 7 SHIFT
+//
+// FLAGC and FLAGV come out for every instruction, as in the schematic.
+// Instructions that don't change C or V (MOV, AND, and V for shifts)
+// just don't write them into the flag registers.
 
 module alu (
-    input  wire [15:0] ina,
-    input  wire [15:0] inb,
-    input  wire [2:0] aluopc,
-    input  wire [1:0] shiftopc,
-    input  wire [3:0] scnt,
-    input  wire flagcin,
-    output wire [15:0] out,
-    output wire cout,
-    output wire vout
+    input  wire [15:0] ra,
+    input  wire [15:0] rb,
+    input  wire [15:0] imm,
+    input  wire        op2sel,     // 1: second operand is the immediate
+    input  wire [2:0]  aluopc,
+    input  wire [1:0]  shiftopc,
+    input  wire [3:0]  scnt,
+    input  wire        flagcin,    // the carry flag
+    output reg  [15:0] out,
+    output wire        flagc,
+    output wire        flagv
 );
 
-    wire invert, addsubcin;
+    // MUX1: second operand, Rb or the immediate
+    wire [15:0] op2 = op2sel ? imm : rb;
+
+    wire        invert, addsubcin;
     wire [15:0] addsub_out, and_out, shift_out;
-    wire addsub_c, addsub_v, shift_c;
+    wire        carryout, sftout;
 
-    aludecode DECODE (.aluopc(aluopc), .flagcin(flagcin), .invert(invert), .addsubcin(addsubcin));
+    aludecode DECODE (.aluopc(aluopc), .flagcin(flagcin),
+                      .invert(invert), .addsubcin(addsubcin));
 
-    addsub ADDSUB (.ina(ina), .inb(inb), .invert(invert), .carryin(addsubcin),
-                   .out(addsub_out), .cout(addsub_c), .v(addsub_v));
+    addsub ADDSUB (.ina(ra), .inb(op2), .invert(invert), .carryin(addsubcin),
+                   .out(addsub_out), .carryout(carryout), .flagv(flagv));
 
-    assign and_out = ina & inb;
+    // AND1
+    assign and_out = op2 & ra;
 
-    shifter SHIFT (.din(inb), .scnt(scnt), .shiftopc(shiftopc), .cin(flagcin),
-                   .dout(shift_out), .cout(shift_c));
+    // SHIFT: always shifts Rb
+    shifter SHIFT (.in(rb), .scnt(scnt), .shiftopc(shiftopc), .sftin(flagcin),
+                   .out(shift_out), .sftout(sftout));
 
-    wire is_mov   = (aluopc == 3'd0);
-    wire is_and   = (aluopc == 3'd5);
-    wire is_shift = (aluopc == 3'd7);
+    // MUX2: pick the result
+    always @(*) begin
+        case (aluopc)
+            3'd0:    out = op2;          // MOV
+            3'd5:    out = and_out;      // AND
+            3'd7:    out = shift_out;    // shifts
+            default: out = addsub_out;   // ADD, SUB, ADC, SBC, CMP
+        endcase
+    end
 
-    // Pick the result
-    assign out = is_mov   ? inb :
-                 is_and   ? and_out :
-                 is_shift ? shift_out :
-                 addsub_out;
-
-    // Pick the carry: MOV and AND leave it unchanged
-    assign cout = is_shift ? shift_c :
-                  (is_mov || is_and) ? flagcin :
-                  addsub_c;
-
-    // Only arithmetic can overflow
-    assign vout = (is_mov || is_and || is_shift) ? 1'b0 : addsub_v;
+    // EQ1, MUX3: the carry comes from the shifter for shifts, otherwise the adder
+    assign flagc = (aluopc == 3'd7) ? sftout : carryout;
 
 endmodule

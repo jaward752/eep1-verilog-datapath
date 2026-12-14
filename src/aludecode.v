@@ -1,25 +1,25 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// ALU decoder: tells the adder whether to invert b and what carry to add,
+// ALUDECODE: tells the adder whether to invert b and what carry to add,
 // so one adder can do every arithmetic instruction.
 //   ADD: a + b        SUB, CMP: a + ~b + 1
 //   ADC: a + b + C    SBC:      a + ~b + C
+// Like the schematic, it's two 8-entry lookups indexed by ALUOPC.
 
 module aludecode (
     input  wire [2:0] aluopc,
-    input  wire flagcin,
-    output wire invert,
-    output wire addsubcin
+    input  wire       flagcin,
+    output wire       invert,
+    output wire       addsubcin
 );
 
-    wire is_sub = (aluopc == 3'd2) || (aluopc == 3'd6);     // SUB or CMP
-    wire is_carry = (aluopc == 3'd3) || (aluopc == 3'd4);   // ADC or SBC
+    //                         7     6     5      4        3        2     1     0
+    //                       SHIFT  CMP   AND    SBC      ADC      SUB   ADD   MOV
+    wire [7:0] cin_table = {1'b0, 1'b1, 1'b0, flagcin, flagcin, 1'b1, 1'b0, 1'b0};   // MUX1
+    wire [7:0] inv_table = {1'b0, 1'b1, 1'b0, 1'b1,    1'b0,    1'b1, 1'b0, 1'b0};   // MUX2
 
-    assign invert = is_sub || (aluopc == 3'd4);
-
-    assign addsubcin = is_sub ? 1'b1 :
-                       is_carry ? flagcin :
-                       1'b0;
+    assign addsubcin = cin_table[aluopc];
+    assign invert    = inv_table[aluopc];
 
 endmodule
