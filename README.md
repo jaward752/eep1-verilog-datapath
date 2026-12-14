@@ -251,11 +251,20 @@ The demultiplexer `DM1` turns ALUOPC into one wire per ALU instruction, active o
 
 ### `extend.v`: the EXT prefix
 
-`EXT #x` stores x in an 8-bit register and sets a 1-bit register that says "the last instruction was EXT". For the next instruction only, `IMMEXT` is x followed by that instruction's 8-bit immediate, instead of the sign-extended immediate. For example, `EXT #0x12` then `MOV R0, #0x34` puts `0x1234` in R0. The same works for `LDR`/`STR` direct addresses and for jump offsets.
+![EXTEND schematic](images/extend_issie.png)
+
+On every clock edge, the 8-bit register `REG1` stores the low 8 bits of the instruction's immediate, and the flip-flop `FF1` stores whether the instruction was `EXT`. So during the next instruction they hold the previous one's immediate and whether it was `EXT`:
+
+- **After an `EXT`:** `MUX1` picks `REG1` joined to this instruction's 8 bits (`MW1`), so `IMMEXT` = x:imm8.
+- **Otherwise:** `IMMEXT` is the normal sign-extended immediate.
+
+For example, `EXT #0x12` then `MOV R0, #0x34` puts `0x1234` in R0. The same works for `LDR`/`STR` direct addresses and for jump offsets.
 
 ### `nzgen.v`: the N and Z flags
 
-N is bit 15 of the result, and Z is 1 when all 16 bits are 0. Because NZGEN sits after `MUX2`, the result it sees is the loaded word for `LDR` and the ALU output for everything else.
+![NZGEN schematic](images/nzgen_issie.png)
+
+N is bit 15 of the result, and Z is 1 when all 16 bits are 0 (`EQ1`). Because NZGEN sits after `MUX2`, the result it sees is the loaded word for `LDR` and the ALU output for everything else.
 
 ### `alu.v`: the ALU
 
@@ -335,6 +344,19 @@ When `EN = 0` the stage passes its input and carry straight through (`MUX1`, `MU
 | 3 | XSR | right | the carry flag (`SFTIN`) |
 
 `MUX2` selects the shifted word and `MUX3` selects the bit that falls off the end, which becomes the carry out.
+
+SHIFT2, SHIFT4 and SHIFT8 are the same circuit with wider fields: the bit from `MUX4` is copied N times (`S1`), and N zeros fill the right-hand end for LSL (`C1`). That's why one Verilog module with `parameter N` covers all four.
+
+<details>
+<summary>SHIFT2, SHIFT4 and SHIFT8 schematics</summary>
+
+![SHIFT2 stage schematic](images/shift2_issie.png)
+
+![SHIFT4 stage schematic](images/shift4_issie.png)
+
+![SHIFT8 stage schematic](images/shift8_issie.png)
+
+</details>
 
 XSR is meant to be used as a 1-bit shift: `XSR` then moves the bit that fell out of one register into the top of the next, for numbers wider than 16 bits.
 

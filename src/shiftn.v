@@ -3,7 +3,7 @@
 
 // One stage of the barrel shifter: shifts by N bits when en is 1,
 // otherwise passes the data and the carry straight through.
-// Matches the SHIFT1 sheet; SHIFT2, SHIFT4 and SHIFT8 are the same with N = 2, 4, 8.
+// Matches the SHIFT1, SHIFT2, SHIFT4 and SHIFT8 sheets, with N = 1, 2, 4 and 8.
 
 module shiftn #(parameter N = 1) (
     input  wire [15:0] in,
@@ -15,7 +15,7 @@ module shiftn #(parameter N = 1) (
     output wire        sftout2     // carry to the next stage
 );
 
-    // MUX4: the bit shifted in on the left for right shifts
+    // MUX4: the bit shifted in on the left for right shifts (S1 copies it N times)
     wire fill = (shiftopc == 2'd2) ? in[15] :   // ASR: the sign bit
                 (shiftopc == 2'd3) ? sftin  :   // XSR: the carry flag
                 1'b0;                           // LSR

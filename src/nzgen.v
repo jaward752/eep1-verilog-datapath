@@ -9,7 +9,7 @@ module nzgen (
     output wire        flagz       // zero: every bit is 0
 );
 
-    assign flagn = data[15];
-    assign flagz = (data == 16'd0);
+    assign flagn = data[15];            // bit 15
+    assign flagz = (data == 16'd0);     // EQ1: equal to 0
 
 endmodule

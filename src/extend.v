@@ -13,19 +13,21 @@ module extend (
     output wire [15:0] immext      // the immediate the instruction should use
 );
 
-    reg       ext_last;   // the previous instruction was EXT
-    reg [7:0] high;       // its 8-bit value
+    reg [7:0] reg1;   // REG1: the previous instruction's 8-bit immediate
+    reg       ff1;    // FF1: 1 if the previous instruction was EXT
 
+    // Both load on every clock edge
     always @(posedge clk) begin
         if (rst) begin
-            ext_last <= 1'b0;
-            high     <= 8'd0;
+            reg1 <= 8'd0;
+            ff1  <= 1'b0;
         end else begin
-            ext_last <= ext;
-            if (ext) high <= imm[7:0];
+            reg1 <= imm[7:0];
+            ff1  <= ext;
         end
     end
 
-    assign immext = ext_last ? {high, imm[7:0]} : imm;
+    // MW1, MUX1: after an EXT, the top 8 bits come from REG1
+    assign immext = ff1 ? {reg1, imm[7:0]} : imm;
 
 endmodule
